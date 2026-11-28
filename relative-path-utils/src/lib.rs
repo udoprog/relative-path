@@ -11,7 +11,6 @@
 //!   files relative to a [`Root`].
 //!
 //! [`Root`]: https://docs.rs/relative-path-utils/latest/relative_path_utils/struct.Root.html
-//! [`Glob`]: https://docs.rs/relative-path-utils/latest/relative_path_utils/struct.Glob.html
 
 #![deny(missing_docs)]
 #![no_std]

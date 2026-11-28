@@ -1836,7 +1836,7 @@ impl fmt::Display for Display<'_> {
     }
 }
 
-/// [`serde::de::Deserialize`] implementation for [`Box<RelativePath>`].
+/// [`serde_core::de::Deserialize`] implementation for [`Box<RelativePath>`].
 ///
 /// ```
 /// use serde::Deserialize;
@@ -1889,7 +1889,7 @@ impl<'de> serde_core::de::Deserialize<'de> for Box<RelativePath> {
     }
 }
 
-/// [`serde::de::Deserialize`] implementation for a [`RelativePath`] reference.
+/// [`serde_core::de::Deserialize`] implementation for a [`RelativePath`] reference.
 ///
 /// ```
 /// use serde::Deserialize;
@@ -1945,7 +1945,7 @@ impl<'de: 'a, 'a> serde_core::de::Deserialize<'de> for &'a RelativePath {
     }
 }
 
-/// [`serde::ser::Serialize`] implementation for [`RelativePath`].
+/// [`serde_core::ser::Serialize`] implementation for [`RelativePath`].
 ///
 /// ```
 /// use serde::Serialize;

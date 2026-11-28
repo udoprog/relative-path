@@ -484,7 +484,7 @@ impl AsRef<str> for RelativePathBuf {
     }
 }
 
-/// [`serde::ser::Serialize`] implementation for [`RelativePathBuf`].
+/// [`serde_core::ser::Serialize`] implementation for [`RelativePathBuf`].
 ///
 /// ```
 /// use serde::Serialize;
@@ -507,7 +507,7 @@ impl serde_core::ser::Serialize for RelativePathBuf {
     }
 }
 
-/// [`serde::de::Deserialize`] implementation for [`RelativePathBuf`].
+/// [`serde_core::de::Deserialize`] implementation for [`RelativePathBuf`].
 ///
 /// ```
 /// use serde::Deserialize;

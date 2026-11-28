@@ -276,17 +276,15 @@ assert_eq!(
 );
 ```
 
-[`None`]: https://doc.rust-lang.org/std/option/enum.Option.html
-[`normalize`]: https://docs.rs/relative-path/2.0.3/relative_path/struct.RelativePath.html#method.normalize
+[`normalize`]: https://docs.rs/relative-path/latest/relative_path/struct.RelativePath.html#method.normalize
 [`Path`]: https://doc.rust-lang.org/std/path/struct.Path.html
+[`RelativePath`]: https://docs.rs/relative-path/latest/relative_path/struct.RelativePath.html
+[`RelativePathBuf`]: https://docs.rs/relative-path/latest/relative_path/struct.RelativePathBuf.html
 [`std::env::current_dir`]: https://doc.rust-lang.org/std/env/fn.current_dir.html
 [`std::path`]: https://doc.rust-lang.org/std/path/index.html
-[`to_logical_path`]: https://docs.rs/relative-path/2.0.3/relative_path/struct.RelativePath.html#method.to_logical_path
-[`to_path`]: https://docs.rs/relative-path/2.0.3/relative_path/struct.RelativePath.html#method.to_path
+[`to_logical_path`]: https://docs.rs/relative-path/latest/relative_path/struct.RelativePath.html#method.to_logical_path
+[`to_path`]: https://docs.rs/relative-path/latest/relative_path/struct.RelativePath.html#method.to_path
 [windows-reserved]: https://msdn.microsoft.com/en-us/library/windows/desktop/aa365247(v=vs.85).aspx
 [windows-case]: https://learn.microsoft.com/en-us/windows/wsl/case-sensitivity
 [`relative-path-utils` crate]: https://docs.rs/relative-path-utils
 [Müsli]: https://docs.rs/musli/0.2
-
-[`RelativePath`]: https://docs.rs/relative-path/2.0.3/relative_path/struct.RelativePath.html
-[`RelativePathBuf`]: https://docs.rs/relative-path/2.0.3/relative_path/struct.RelativePathBuf.html

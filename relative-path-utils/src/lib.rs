@@ -10,7 +10,6 @@
 //! * [`Glob`] the `root` feature - A glob pattern that can be used to match
 //!   files relative to a [`Root`].
 //!
-//! [`Root`]: https://docs.rs/relative-path-utils/latest/relative_path_utils/struct.Root.html
 
 #![deny(missing_docs)]
 #![no_std]

@@ -282,7 +282,6 @@
 //! # Ok::<_, Box<dyn std::error::Error>>(())
 //! ```
 //!
-//! [`None`]: https://doc.rust-lang.org/std/option/enum.Option.html
 //! [`normalize`]: RelativePath::normalize
 //! [`Path`]: https://doc.rust-lang.org/std/path/struct.Path.html
 //! [`std::env::current_dir`]: https://doc.rust-lang.org/std/env/fn.current_dir.html

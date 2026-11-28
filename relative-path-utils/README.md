@@ -14,5 +14,4 @@ This crate contains:
   files relative to a [`Root`].
 
 [`Root`]: https://docs.rs/relative-path-utils/latest/relative_path_utils/struct.Root.html
-
-[`Glob`]: https://docs.rs/relative-path-utils/0.3.3/relative_path_utils/struct.Glob.html
+[`Glob`]: https://docs.rs/relative-path-utils/latest/relative_path_utils/struct.Glob.html

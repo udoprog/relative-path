@@ -12,6 +12,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  RUSTFLAGS: -D warnings
+  RUSTDOCFLAGS: -D warnings
+
 jobs:
   msrv:
     runs-on: ${{matrix.os}}
@@ -96,7 +100,7 @@ jobs:
       with:
         components: clippy
     - uses: Swatinem/rust-cache@v2
-    - run: cargo clippy --workspace --all-features --all-targets -- -D warnings
+    - run: cargo clippy --workspace --all-features --all-targets
 
   docs:
     runs-on: ubuntu-latest

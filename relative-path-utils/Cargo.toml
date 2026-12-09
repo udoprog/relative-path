@@ -25,7 +25,7 @@ root = ["alloc", "std", "dep:windows-sys", "dep:libc", "dep:errno"]
 relative-path = { path = "../relative-path", version = "2.0.4", default-features = false, features = ["alloc"] }
 
 [target.'cfg(windows)'.dependencies.windows-sys]
-version = "0.61.2"
+version = "0.101.0"
 optional = true
 features = [
     "Wdk_Foundation",

@@ -331,8 +331,10 @@ mod relative_path_buf;
 pub use self::relative_path_buf::RelativePathBuf;
 
 use core::cmp;
+use core::error::Error;
 use core::fmt;
 use core::hash::{Hash, Hasher};
+use core::iter::FusedIterator;
 use core::mem;
 use core::str;
 
@@ -568,6 +570,48 @@ impl<'a> cmp::PartialEq for Components<'a> {
     }
 }
 
+impl cmp::Eq for Components<'_> {}
+
+// `Ord` is left out since `Ord::max` and `Ord::min` would make calls to the
+// `Iterator` methods of the same name ambiguous.
+impl<'a> cmp::PartialOrd for Components<'a> {
+    #[inline]
+    fn partial_cmp(&self, other: &Components<'a>) -> Option<cmp::Ordering> {
+        Some(Iterator::cmp(self.clone(), other.clone()))
+    }
+}
+
+impl FusedIterator for Components<'_> {}
+
+impl fmt::Debug for Components<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        struct List<'a>(&'a Components<'a>);
+
+        impl fmt::Debug for List<'_> {
+            #[inline]
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.debug_list().entries(self.0.clone()).finish()
+            }
+        }
+
+        f.debug_tuple("Components").field(&List(self)).finish()
+    }
+}
+
+impl AsRef<RelativePath> for Components<'_> {
+    #[inline]
+    fn as_ref(&self) -> &RelativePath {
+        self.as_relative_path()
+    }
+}
+
+impl AsRef<str> for Components<'_> {
+    #[inline]
+    fn as_ref(&self) -> &str {
+        self.source
+    }
+}
+
 /// An iterator over the [`Component`]s of a [`RelativePath`], as [`str`]
 /// slices.
 ///
@@ -594,6 +638,80 @@ impl<'a> DoubleEndedIterator for Iter<'a> {
         self.inner.next_back().map(Component::as_str)
     }
 }
+
+impl<'a> Iter<'a> {
+    /// Extracts a slice corresponding to the portion of the path remaining for iteration.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePath;
+    ///
+    /// let mut iter = RelativePath::new("tmp/foo/bar.txt").iter();
+    /// iter.next();
+    /// iter.next();
+    ///
+    /// assert_eq!("bar.txt", iter.as_relative_path());
+    /// ```
+    #[must_use]
+    #[inline]
+    pub fn as_relative_path(&self) -> &'a RelativePath {
+        self.inner.as_relative_path()
+    }
+}
+
+impl FusedIterator for Iter<'_> {}
+
+impl fmt::Debug for Iter<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        struct List<'a>(&'a Iter<'a>);
+
+        impl fmt::Debug for List<'_> {
+            #[inline]
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.debug_list().entries(self.0.clone()).finish()
+            }
+        }
+
+        f.debug_tuple("Iter").field(&List(self)).finish()
+    }
+}
+
+impl AsRef<RelativePath> for Iter<'_> {
+    #[inline]
+    fn as_ref(&self) -> &RelativePath {
+        self.as_relative_path()
+    }
+}
+
+impl AsRef<str> for Iter<'_> {
+    #[inline]
+    fn as_ref(&self) -> &str {
+        self.inner.as_ref()
+    }
+}
+
+/// An iterator over a [`RelativePath`] and its ancestors.
+///
+/// This `struct` is created by the [`ancestors`][RelativePath::ancestors]
+/// method.
+#[derive(Copy, Clone, Debug)]
+pub struct Ancestors<'a> {
+    next: Option<&'a RelativePath>,
+}
+
+impl<'a> Iterator for Ancestors<'a> {
+    type Item = &'a RelativePath;
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        let next = self.next;
+        self.next = next.and_then(RelativePath::parent);
+        next
+    }
+}
+
+impl FusedIterator for Ancestors<'_> {}
 
 /// Error kind for [`FromPathError`].
 #[cfg(feature = "std")]
@@ -681,6 +799,15 @@ pub struct RelativePath {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StripPrefixError(());
 
+impl fmt::Display for StripPrefixError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        "prefix not found".fmt(f)
+    }
+}
+
+impl Error for StripPrefixError {}
+
 impl RelativePath {
     /// Directly wraps a string slice as a `RelativePath` slice.
     #[inline]
@@ -767,6 +894,22 @@ impl RelativePath {
     #[inline]
     pub fn as_str(&self) -> &str {
         &self.inner
+    }
+
+    /// Returns `true` if the path is the empty string.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePath;
+    ///
+    /// assert!(RelativePath::new("").is_empty());
+    /// assert!(!RelativePath::new(".").is_empty());
+    /// ```
+    #[must_use]
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.inner.is_empty()
     }
 
     /// Returns an object that implements [`Display`][core::fmt::Display].
@@ -863,6 +1006,27 @@ impl RelativePath {
     #[inline]
     pub fn to_relative_path_buf(&self) -> RelativePathBuf {
         RelativePathBuf::from(self.inner.to_owned())
+    }
+
+    /// Converts a [`Box<RelativePath>`] into a [`RelativePathBuf`] without
+    /// copying or allocating.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePath;
+    ///
+    /// let path: Box<RelativePath> = RelativePath::new("foo/bar").into();
+    /// assert_eq!("foo/bar", path.into_relative_path_buf());
+    /// ```
+    #[cfg(feature = "alloc")]
+    #[cfg_attr(relative_path_docsrs, doc(cfg(feature = "alloc")))]
+    #[must_use]
+    #[inline]
+    pub fn into_relative_path_buf(self: Box<Self>) -> RelativePathBuf {
+        let rw = Box::into_raw(self) as *mut str;
+        let inner = unsafe { Box::from_raw(rw) };
+        RelativePathBuf::from(inner.into_string())
     }
 
     /// Build an owned [`PathBuf`] relative to `base` for the current relative
@@ -1065,6 +1229,27 @@ impl RelativePath {
         Some(it.as_relative_path())
     }
 
+    /// Returns an iterator over `self` and its ancestors, each one the
+    /// [`parent`][Self::parent] of the one before it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePath;
+    ///
+    /// let mut it = RelativePath::new("foo/bar").ancestors();
+    ///
+    /// assert_eq!(it.next(), Some(RelativePath::new("foo/bar")));
+    /// assert_eq!(it.next(), Some(RelativePath::new("foo")));
+    /// assert_eq!(it.next(), Some(RelativePath::new("")));
+    /// assert_eq!(it.next(), None);
+    /// ```
+    #[must_use]
+    #[inline]
+    pub fn ancestors(&self) -> Ancestors<'_> {
+        Ancestors { next: Some(self) }
+    }
+
     /// Returns the final component of the `RelativePath`, if there is one.
     ///
     /// If the path is a normal file, this is the file name. If it's the path of
@@ -1129,6 +1314,29 @@ impl RelativePath {
         iter_after(self.components(), base.as_ref().components())
             .map(|c| c.as_relative_path())
             .ok_or(StripPrefixError(()))
+    }
+
+    /// Returns `self` with the prefix `base` removed, or `self` unchanged if
+    /// `base` is not a prefix.
+    ///
+    /// See [`strip_prefix`][Self::strip_prefix] to tell the two apart.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePath;
+    ///
+    /// let path = RelativePath::new("test/haha/foo.txt");
+    ///
+    /// assert_eq!(path.trim_prefix("test"), "haha/foo.txt");
+    /// assert_eq!(path.trim_prefix("haha"), "test/haha/foo.txt");
+    /// ```
+    #[must_use]
+    pub fn trim_prefix<P>(&self, base: P) -> &RelativePath
+    where
+        P: AsRef<RelativePath>,
+    {
+        self.strip_prefix(base).unwrap_or(self)
     }
 
     /// Determines whether `base` is a prefix of `self`.
@@ -1261,6 +1469,35 @@ impl RelativePath {
             .and_then(|(before, after)| before.or(after))
     }
 
+    /// Extracts the prefix of [`file_name`][Self::file_name].
+    ///
+    /// The prefix is:
+    ///
+    /// * [`None`], if there is no file name;
+    /// * Otherwise, the portion of the file name before the first `.` that
+    ///   isn't its first character;
+    /// * The entire file name if there is no such `.`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePath;
+    ///
+    /// assert_eq!(Some("foo"), RelativePath::new("foo.tar.gz").file_prefix());
+    /// assert_eq!(Some(".config"), RelativePath::new(".config").file_prefix());
+    /// assert_eq!(Some(".foo"), RelativePath::new(".foo.rs").file_prefix());
+    /// ```
+    #[must_use]
+    pub fn file_prefix(&self) -> Option<&str> {
+        let name = self.file_name()?;
+
+        name.char_indices()
+            .skip(1)
+            .find(|&(_, c)| c == STEM_SEP)
+            .and_then(|(i, _)| name.get(..i))
+            .or(Some(name))
+    }
+
     /// Extracts the extension of [`file_name`][Self::file_name], if possible.
     ///
     /// The extension is:
@@ -1310,6 +1547,33 @@ impl RelativePath {
     {
         let mut buf = self.to_relative_path_buf();
         buf.set_extension(extension);
+        buf
+    }
+
+    /// Creates an owned [`RelativePathBuf`] like `self` but with the given
+    /// extension added.
+    ///
+    /// See [`add_extension`] for more details.
+    ///
+    /// [`add_extension`]: RelativePathBuf::add_extension
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePath;
+    ///
+    /// let path = RelativePath::new("foo.tar");
+    /// assert_eq!(path.with_added_extension("gz"), "foo.tar.gz");
+    /// ```
+    #[cfg(feature = "alloc")]
+    #[cfg_attr(relative_path_docsrs, doc(cfg(feature = "alloc")))]
+    #[must_use]
+    pub fn with_added_extension<S>(&self, extension: S) -> RelativePathBuf
+    where
+        S: AsRef<str>,
+    {
+        let mut buf = self.to_relative_path_buf();
+        buf.add_extension(extension);
         buf
     }
 
@@ -1584,6 +1848,29 @@ impl From<RelativePathBuf> for Box<RelativePath> {
         let boxed = Box::<str>::from(path.into_string());
         let rw = Box::into_raw(boxed) as *mut RelativePath;
         unsafe { Box::from_raw(rw) }
+    }
+}
+
+/// Conversion from [`Cow<RelativePath>`][Cow] to [`Box<RelativePath>`].
+///
+/// # Examples
+///
+/// ```
+/// use std::borrow::Cow;
+/// use relative_path::RelativePath;
+///
+/// let path = Cow::Borrowed(RelativePath::new("foo/bar"));
+/// let path: Box<RelativePath> = path.into();
+/// assert_eq!(&*path, "foo/bar");
+/// ```
+#[cfg(feature = "alloc")]
+impl From<Cow<'_, RelativePath>> for Box<RelativePath> {
+    #[inline]
+    fn from(path: Cow<'_, RelativePath>) -> Box<RelativePath> {
+        match path {
+            Cow::Borrowed(path) => Box::from(path),
+            Cow::Owned(path) => Box::from(path),
+        }
     }
 }
 

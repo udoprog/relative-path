@@ -1,18 +1,20 @@
 use core::cmp;
+use core::convert::Infallible;
 use core::fmt;
 use core::hash::{Hash, Hasher};
 use core::iter::FromIterator;
 use core::ops;
-use core::str;
+use core::str::FromStr;
 
 use alloc::borrow::{Borrow, Cow, ToOwned};
 use alloc::boxed::Box;
+use alloc::collections::TryReserveError;
 use alloc::string::String;
 
 #[cfg(feature = "std")]
 use std::path;
 
-use super::{Component, RelativePath, PARENT_STR, SEP, STEM_SEP};
+use super::{Component, Iter, RelativePath, PARENT_STR, SEP, STEM_SEP};
 
 #[cfg(feature = "std")]
 use super::{FromPathError, FromPathErrorKind};
@@ -58,18 +60,183 @@ impl RelativePathBuf {
     /// Create a new relative path buffer.
     #[must_use]
     #[inline]
-    pub fn new() -> RelativePathBuf {
+    pub const fn new() -> RelativePathBuf {
         RelativePathBuf {
             inner: String::new(),
         }
     }
 
-    /// Internal constructor to allocate a relative path buf with the given capacity.
+    /// Create a new relative path buffer with room for at least `capacity`
+    /// bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePathBuf;
+    ///
+    /// let mut path = RelativePathBuf::with_capacity(10);
+    /// path.push("foo");
+    ///
+    /// assert!(path.capacity() >= 10);
+    /// assert_eq!("foo", path);
+    /// ```
+    #[must_use]
     #[inline]
-    pub(super) fn with_capacity(cap: usize) -> RelativePathBuf {
+    pub fn with_capacity(capacity: usize) -> RelativePathBuf {
         RelativePathBuf {
-            inner: String::with_capacity(cap),
+            inner: String::with_capacity(capacity),
         }
+    }
+
+    /// Returns the number of bytes the buffer can hold without reallocating.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePathBuf;
+    ///
+    /// assert!(RelativePathBuf::with_capacity(10).capacity() >= 10);
+    /// ```
+    #[must_use]
+    #[inline]
+    pub fn capacity(&self) -> usize {
+        self.inner.capacity()
+    }
+
+    /// Truncates the path to the empty path, keeping its capacity.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePathBuf;
+    ///
+    /// let mut path = RelativePathBuf::from("foo/bar");
+    /// path.clear();
+    ///
+    /// assert!(path.is_empty());
+    /// ```
+    #[inline]
+    pub fn clear(&mut self) {
+        self.inner.clear();
+    }
+
+    /// Reserves capacity for at least `additional` more bytes.
+    ///
+    /// See [`String::reserve`] for more details.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePathBuf;
+    ///
+    /// let mut path = RelativePathBuf::from("foo");
+    /// path.reserve(10);
+    ///
+    /// assert!(path.capacity() >= 13);
+    /// ```
+    #[inline]
+    pub fn reserve(&mut self, additional: usize) {
+        self.inner.reserve(additional);
+    }
+
+    /// Reserves the minimum capacity for at least `additional` more bytes.
+    ///
+    /// See [`String::reserve_exact`] for more details.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePathBuf;
+    ///
+    /// let mut path = RelativePathBuf::from("foo");
+    /// path.reserve_exact(10);
+    ///
+    /// assert!(path.capacity() >= 13);
+    /// ```
+    #[inline]
+    pub fn reserve_exact(&mut self, additional: usize) {
+        self.inner.reserve_exact(additional);
+    }
+
+    /// Tries to reserve capacity for at least `additional` more bytes.
+    ///
+    /// # Errors
+    ///
+    /// Errors if the capacity overflows or the allocator reports a failure.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePathBuf;
+    ///
+    /// let mut path = RelativePathBuf::from("foo");
+    ///
+    /// assert!(path.try_reserve(10).is_ok());
+    /// assert!(path.capacity() >= 13);
+    /// assert!(path.try_reserve(usize::MAX).is_err());
+    /// ```
+    #[inline]
+    pub fn try_reserve(&mut self, additional: usize) -> Result<(), TryReserveError> {
+        self.inner.try_reserve(additional)
+    }
+
+    /// Tries to reserve the minimum capacity for at least `additional` more
+    /// bytes.
+    ///
+    /// # Errors
+    ///
+    /// Errors if the capacity overflows or the allocator reports a failure.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePathBuf;
+    ///
+    /// let mut path = RelativePathBuf::from("foo");
+    ///
+    /// assert!(path.try_reserve_exact(10).is_ok());
+    /// assert!(path.capacity() >= 13);
+    /// assert!(path.try_reserve_exact(usize::MAX).is_err());
+    /// ```
+    #[inline]
+    pub fn try_reserve_exact(&mut self, additional: usize) -> Result<(), TryReserveError> {
+        self.inner.try_reserve_exact(additional)
+    }
+
+    /// Shrinks the capacity as much as possible.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePathBuf;
+    ///
+    /// let mut path = RelativePathBuf::with_capacity(100);
+    /// path.push("foo");
+    /// path.shrink_to_fit();
+    ///
+    /// assert!(path.capacity() < 100);
+    /// ```
+    #[inline]
+    pub fn shrink_to_fit(&mut self) {
+        self.inner.shrink_to_fit();
+    }
+
+    /// Shrinks the capacity, keeping room for at least `min_capacity` bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePathBuf;
+    ///
+    /// let mut path = RelativePathBuf::with_capacity(100);
+    /// path.push("foo");
+    /// path.shrink_to(10);
+    ///
+    /// assert!(path.capacity() >= 10);
+    /// ```
+    #[inline]
+    pub fn shrink_to(&mut self, min_capacity: usize) {
+        self.inner.shrink_to(min_capacity);
     }
 
     /// Get the length of the underlying string in bytes.
@@ -257,6 +424,51 @@ impl RelativePathBuf {
         true
     }
 
+    /// Appends `extension` to [`file_name`][RelativePath::file_name], keeping
+    /// any extension already there.
+    ///
+    /// Returns `false` and does nothing if
+    /// [`file_name`][RelativePath::file_name] is [`None`], returns `true`
+    /// otherwise. An empty `extension` leaves the path unchanged.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePathBuf;
+    ///
+    /// let mut p = RelativePathBuf::from("feel/the");
+    ///
+    /// assert!(p.add_extension("formatted"));
+    /// assert_eq!("feel/the.formatted", p);
+    ///
+    /// assert!(p.add_extension("dark.side"));
+    /// assert_eq!("feel/the.formatted.dark.side", p);
+    ///
+    /// assert!(!RelativePathBuf::from("..").add_extension("txt"));
+    /// ```
+    pub fn add_extension<S>(&mut self, extension: S) -> bool
+    where
+        S: AsRef<str>,
+    {
+        if self.file_name().is_none() {
+            return false;
+        }
+
+        let extension = extension.as_ref();
+
+        if !extension.is_empty() {
+            // Drop everything after the file name, which is known to exist.
+            while self.inner.ends_with(SEP) || self.inner.ends_with("/.") {
+                self.inner.pop();
+            }
+
+            self.inner.push(STEM_SEP);
+            self.inner.push_str(extension);
+        }
+
+        true
+    }
+
     /// Truncates `self` to [`parent`][RelativePath::parent].
     ///
     /// # Examples
@@ -288,6 +500,24 @@ impl RelativePathBuf {
     #[inline]
     pub fn as_relative_path(&self) -> &RelativePath {
         self
+    }
+
+    /// Yields a mutable reference to the underlying [`String`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use relative_path::RelativePathBuf;
+    ///
+    /// let mut path = RelativePathBuf::from("foo");
+    /// path.as_mut_string().push_str("bar");
+    ///
+    /// assert_eq!("foobar", path);
+    /// ```
+    #[must_use]
+    #[inline]
+    pub fn as_mut_string(&mut self) -> &mut String {
+        &mut self.inner
     }
 
     /// Consumes the `RelativePathBuf`, yielding its internal [`String`] storage.
@@ -338,6 +568,13 @@ impl<'a> From<RelativePathBuf> for Cow<'a, RelativePath> {
     }
 }
 
+impl<'a> From<&'a RelativePathBuf> for Cow<'a, RelativePath> {
+    #[inline]
+    fn from(s: &'a RelativePathBuf) -> Cow<'a, RelativePath> {
+        Cow::Borrowed(s)
+    }
+}
+
 impl fmt::Debug for RelativePathBuf {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -379,6 +616,40 @@ impl From<String> for RelativePathBuf {
     #[inline]
     fn from(path: String) -> RelativePathBuf {
         RelativePathBuf { inner: path }
+    }
+}
+
+impl From<Box<RelativePath>> for RelativePathBuf {
+    #[inline]
+    fn from(path: Box<RelativePath>) -> RelativePathBuf {
+        path.into_relative_path_buf()
+    }
+}
+
+impl From<Cow<'_, RelativePath>> for RelativePathBuf {
+    #[inline]
+    fn from(path: Cow<'_, RelativePath>) -> RelativePathBuf {
+        path.into_owned()
+    }
+}
+
+/// [`FromStr`] implementation for [`RelativePathBuf`], which never fails.
+///
+/// # Examples
+///
+/// ```
+/// use relative_path::RelativePathBuf;
+///
+/// let path: RelativePathBuf = "foo/bar".parse()?;
+/// assert_eq!(path, "foo/bar");
+/// # Ok::<_, core::convert::Infallible>(())
+/// ```
+impl FromStr for RelativePathBuf {
+    type Err = Infallible;
+
+    #[inline]
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(RelativePathBuf::from(s))
     }
 }
 
@@ -456,6 +727,16 @@ where
         let mut buf = RelativePathBuf::new();
         buf.extend(iter);
         buf
+    }
+}
+
+impl<'a> IntoIterator for &'a RelativePathBuf {
+    type IntoIter = Iter<'a>;
+    type Item = &'a str;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
     }
 }
 

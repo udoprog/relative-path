@@ -792,3 +792,160 @@ pub fn test_windows_owned_from_path() {
         RelativePathBuf::from_path(Path::new("c:\\foo\\bar"))
     );
 }
+
+#[test]
+fn test_ancestors() {
+    fn ancestors(path: &str) -> Vec<&str> {
+        rp(path).ancestors().map(RelativePath::as_str).collect()
+    }
+
+    assert_eq!(ancestors(""), [""]);
+    assert_eq!(ancestors("/"), ["/", ""]);
+    assert_eq!(ancestors("."), [".", ""]);
+    assert_eq!(ancestors("foo/bar"), ["foo/bar", "foo", ""]);
+    assert_eq!(ancestors("/foo/bar"), ["/foo/bar", "/foo", ""]);
+    assert_eq!(ancestors("../a"), ["../a", "..", ""]);
+    assert_eq!(ancestors("foo/bar/"), ["foo/bar/", "foo", ""]);
+    assert_eq!(ancestors("foo//bar//"), ["foo//bar//", "foo", ""]);
+    assert_eq!(ancestors("foo/bar/."), ["foo/bar/.", "foo", ""]);
+
+    let mut it = rp("").ancestors();
+    assert!(it.next().is_some());
+    assert!(it.next().is_none());
+    assert!(it.next().is_none());
+}
+
+#[test]
+fn test_components_max_min() {
+    let path = rp("b/c/a");
+    assert_eq!(path.components().max(), Some(Component::Normal("c")));
+    assert_eq!(path.components().min(), Some(Component::Normal("a")));
+}
+
+#[test]
+fn test_file_prefix() {
+    for (path, expected) in [
+        ("", None),
+        ("/", None),
+        (".", None),
+        ("..", None),
+        ("foo/..", None),
+        ("foo", Some("foo")),
+        ("foo.", Some("foo")),
+        ("foo.rs", Some("foo")),
+        ("a/foo.tar.gz", Some("foo")),
+        (".config", Some(".config")),
+        (".foo.rs", Some(".foo")),
+        (".foo.tar.gz", Some(".foo")),
+        ("..foo", Some(".")),
+        ("...", Some(".")),
+        ("foo.tar.gz/", Some("foo")),
+        ("foo.tar.gz/.", Some("foo")),
+        ("foo.tar.gz/.//", Some("foo")),
+        ("é", Some("é")),
+        ("é.txt", Some("é")),
+        ("日本.tar.gz", Some("日本")),
+        (".é.txt", Some(".é")),
+    ] {
+        assert_eq!(rp(path).file_prefix(), expected, "{path:?}");
+    }
+}
+
+#[test]
+fn test_add_extension() {
+    for (path, extension, expected) in [
+        ("foo", "rs", Some("foo.rs")),
+        ("foo.", "rs", Some("foo..rs")),
+        ("a/foo.tar", "gz", Some("a/foo.tar.gz")),
+        ("foo", "tar.gz", Some("foo.tar.gz")),
+        (".config", "bak", Some(".config.bak")),
+        ("...", "bak", Some("....bak")),
+        ("foo/", "rs", Some("foo.rs")),
+        ("foo//", "rs", Some("foo.rs")),
+        ("foo/.", "rs", Some("foo.rs")),
+        ("foo/.//./", "rs", Some("foo.rs")),
+        ("/foo", "rs", Some("/foo.rs")),
+        ("é", "ü", Some("é.ü")),
+        ("日本/é.txt/.", "gz", Some("日本/é.txt.gz")),
+        ("foo", "", Some("foo")),
+        ("foo/.", "", Some("foo/.")),
+        ("", "rs", None),
+        ("/", "rs", None),
+        (".", "rs", None),
+        ("..", "rs", None),
+        ("foo/../", "rs", None),
+    ] {
+        let mut buf = RelativePathBuf::from(path);
+        assert_eq!(buf.add_extension(extension), expected.is_some(), "{path:?}");
+        assert_eq!(buf.as_str(), expected.unwrap_or(path), "{path:?}");
+
+        let added = rp(path).with_added_extension(extension);
+        assert_eq!(added.as_str(), expected.unwrap_or(path), "{path:?}");
+    }
+}
+
+#[test]
+fn test_trim_prefix() {
+    assert_eq!(rp("a/b/c").trim_prefix("a/b").as_str(), "c");
+    assert_eq!(rp("a/b").trim_prefix("a/b").as_str(), "");
+    assert_eq!(rp("a/b/").trim_prefix("b").as_str(), "a/b/");
+    assert_eq!(rp("ab/c").trim_prefix("a").as_str(), "ab/c");
+    assert_eq!(rp("a/b").trim_prefix("").as_str(), "a/b");
+}
+
+#[test]
+fn test_iterator_traits() {
+    let mut components = rp("foo/../bar").components();
+    assert_eq!(
+        format!("{components:?}"),
+        r#"Components([Normal("foo"), ParentDir, Normal("bar")])"#
+    );
+    components.next();
+    assert_eq!(AsRef::<str>::as_ref(&components), "../bar");
+    assert_eq!(AsRef::<RelativePath>::as_ref(&components), "../bar");
+
+    let mut iter = rp("foo/../bar").iter();
+    assert_eq!(format!("{iter:?}"), r#"Iter(["foo", "..", "bar"])"#);
+    iter.next_back();
+    assert_eq!(iter.as_relative_path(), "foo/..");
+    assert_eq!(AsRef::<str>::as_ref(&iter), "foo/..");
+    assert_eq!(AsRef::<RelativePath>::as_ref(&iter), "foo/..");
+
+    assert!(rp("a/b").components() < rp("a/c").components());
+    assert!(rp("a//b").components() == rp("a/b/").components());
+}
+
+#[test]
+fn test_strip_prefix_error() {
+    let error = rp("foo").strip_prefix("bar").unwrap_err();
+    let error: &dyn core::error::Error = &error;
+    assert_eq!(error.to_string(), "prefix not found");
+}
+
+#[test]
+fn test_owned_conversions() {
+    const EMPTY: RelativePathBuf = RelativePathBuf::new();
+    assert!(EMPTY.is_empty());
+
+    let buf = RelativePathBuf::from("foo/bar");
+
+    let cow = Cow::from(&buf);
+    assert!(matches!(cow, Cow::Borrowed(p) if p == "foo/bar"));
+    assert_eq!(&*Box::<RelativePath>::from(cow.clone()), "foo/bar");
+    assert_eq!(RelativePathBuf::from(cow), "foo/bar");
+
+    let cow = Cow::<RelativePath>::Owned(buf.clone());
+    assert_eq!(&*Box::<RelativePath>::from(cow.clone()), "foo/bar");
+    assert_eq!(RelativePathBuf::from(cow), "foo/bar");
+
+    let boxed = buf.clone().into_boxed_relative_path();
+    assert_eq!(RelativePathBuf::from(boxed), "foo/bar");
+
+    let mut components = Vec::new();
+
+    for c in &buf {
+        components.push(c);
+    }
+
+    assert_eq!(components, ["foo", "bar"]);
+}
